@@ -29,6 +29,7 @@ struct ModelState {
  llama_context* context=nullptr;
  int size=0;
  int threads=0;
+ int batchThreads=0;
  int requestedSize=0;
  std::vector<llama_token> cachedTokens;
  ~ModelState(){if(context)llama_free(context);llama_model_free(model);}
@@ -141,6 +142,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_xilon_jarvis_NativeModel_infer(JNI
  if(state->context && (state->requestedSize!=requested || state->size<required)){
   llama_free(state->context);state->context=nullptr;state->cachedTokens.clear();
  }
+ const int batchThreads=threads>=4 ? std::min<int>(threads+2,8) : threads;
  int batchSize=std::min<int>(requested,512);
  if(!state->context){
   publishStage("Inițializez contextul GGUF...");
@@ -150,15 +152,15 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_xilon_jarvis_NativeModel_infer(JNI
    const int preferredBatch=threads>=4 && attempt>=1024 ? 128 : 64;
    cp.n_batch=std::min<int>(attempt,preferredBatch);
    cp.n_ubatch=std::min<int>(attempt,preferredBatch/2);
-   cp.n_threads=threads;cp.n_threads_batch=threads;
+   cp.n_threads=threads;cp.n_threads_batch=batchThreads;
    state->context=llama_init_from_model(m,cp);
-   if(state->context){state->size=attempt;state->requestedSize=requested;state->threads=threads;batchSize=cp.n_batch;break;}
+   if(state->context){state->size=attempt;state->requestedSize=requested;state->threads=threads;state->batchThreads=batchThreads;batchSize=cp.n_batch;break;}
    if(attempt<=required)break;
   }
  }
  auto* ctx=state->context;
  if(!ctx){fail(e,"Context allocation failed even at minimum prompt budget; reduce history or use a smaller GGUF");return nullptr;}
- if(state->threads!=threads){llama_set_n_threads(ctx,threads,threads);state->threads=threads;}
+ if(state->threads!=threads || state->batchThreads!=batchThreads){llama_set_n_threads(ctx,threads,batchThreads);state->threads=threads;state->batchThreads=batchThreads;}
  batchSize=std::min<int>(state->size,llama_n_batch(ctx));
  // Reuse only an exact token prefix. Always evaluate at least the final prompt token for fresh logits.
  auto* memory=llama_get_memory(ctx);

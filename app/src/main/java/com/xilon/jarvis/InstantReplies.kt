@@ -16,7 +16,8 @@ internal object InstantReplies {
   .trim()
 
  fun reply(input:String):String? {
-  val text=normalized(input)
+  val text=normalized(input).replace('-', ' ').replace(Regex("\\s+")," ")
+  if(Regex("^(?:(?:vreau sa mi explici|vreau sa imi explici|spune mi|explica mi|poti sa mi spui) )?cine esti$|^prezinta te$|^povesteste mi despre tine$").matches(text)) return "Sunt XILON JARVIS, asistentul tău Android local. Pot conversa offline și utiliza instrumentele telefonului cu permisiunile necesare."
   if(text.length>90)return null
   return when(text) {
    "salut", "salutare", "buna", "buna ziua", "buna dimineata",
